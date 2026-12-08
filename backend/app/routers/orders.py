@@ -82,6 +82,14 @@ def count_quotes(session: Session, orders: list[ServiceOrder]) -> None:
 NO_NUL = r"^[^\x00]*$"
 
 
+OPEN_STATUSES = (OrderStatus.OPEN_FOR_QUOTES, OrderStatus.QUOTES_RECEIVED)
+
+
+def public_status(status: str) -> str:
+    """Quien no es el dueño no sabe si el trabajo ya tiene cotizaciones."""
+    return OrderStatus.OPEN_FOR_QUOTES if status == OrderStatus.QUOTES_RECEIVED else status
+
+
 @router.get("", response_model=Page[OrderSummary])
 def list_orders(
     page: int = Query(1, ge=1, le=1_000_000),
@@ -91,13 +99,19 @@ def list_orders(
     q: str | None = Query(None, max_length=100, pattern=NO_NUL),
     client_name: str | None = Query(None, max_length=120, pattern=NO_NUL),
     technician_id: int | None = Query(None, ge=1, le=2_147_483_647),
+    open_only: bool = False,
     session: Session = Depends(get_session),
 ):
     # Igual que al crear: sin espacios sobrantes.
     category = category.strip() if category else None
     client_name = client_name.strip() if client_name else None
     stmt = select(ServiceOrder)
-    if status:
+    if open_only:
+        stmt = stmt.where(ServiceOrder.status.in_(OPEN_STATUSES))
+    if status in OPEN_STATUSES and not client_name:
+        # Filtrar por separado delataría cuáles ya tienen cotizaciones.
+        stmt = stmt.where(ServiceOrder.status.in_(OPEN_STATUSES))
+    elif status:
         stmt = stmt.where(ServiceOrder.status == status)
     elif not client_name and not technician_id:
         # El feed muestra lo abierto o en curso; "Mis trabajos" incluye lo cerrado.
@@ -118,7 +132,13 @@ def list_orders(
         stmt = stmt.where(ServiceOrder.id.in_(quoted))
     stmt = stmt.order_by(ServiceOrder.created_at.desc(), ServiceOrder.id.desc())
     result = paginate(session, stmt, page, page_size)
-    count_quotes(session, result["items"])
+    # Solo el cliente sabe cuántas cotizaciones hay y si ya llegó alguna.
+    if client_name:
+        count_quotes(session, result["items"])
+        return result
+    result["items"] = [OrderSummary.model_validate(order) for order in result["items"]]
+    for item in result["items"]:
+        item.status = public_status(item.status)
     return result
 
 
@@ -195,36 +215,66 @@ def reconcile(session: Session, order_id: int, pey: PeyClient, fee_rate: Decimal
     check_qrs(session, order_id, pey, fee_rate)
 
 
-def build_detail(session: Session, order: ServiceOrder, fee_rate: Decimal) -> OrderDetail:
-    quotes = session.scalars(
-        select(Quote).where(Quote.order_id == order.id).order_by(Quote.amount, Quote.id)
-    ).all()
+@dataclass
+class Viewer:
+    """Quién consulta. Sin inicio de sesión es lo que el navegador declara."""
+
+    client_name: str | None = None
+    technician_id: int | None = None
+
+
+def build_detail(
+    session: Session, order: ServiceOrder, fee_rate: Decimal, viewer: Viewer
+) -> OrderDetail:
+    """Cada quien ve lo suyo: el dueño todo; un técnico, solo su cotización."""
+    owner = viewer.client_name == order.client_name
+    accepted_id = order.accepted_quote_id
+    stmt = select(Quote).where(Quote.order_id == order.id).order_by(Quote.amount, Quote.id)
+    if owner:
+        quotes = session.scalars(stmt).all()
+    elif viewer.technician_id:
+        quotes = session.scalars(stmt.where(Quote.technician_id == viewer.technician_id)).all()
+        if accepted_id not in [quote.id for quote in quotes]:
+            accepted_id = None
+    else:
+        quotes, accepted_id = [], None
+    # El desglose revelaría el precio ganador: solo para quienes participan en el cobro.
+    participant = owner or accepted_id is not None
     pending = order.status == OrderStatus.PENDING_PAYMENT
     order.quotes_count = len(quotes)
+    fields = OrderOut.model_validate(order).model_dump()
+    if not owner:
+        fields["status"] = public_status(order.status)
     return OrderDetail(
-        **OrderOut.model_validate(order).model_dump(),
-        accepted_quote_id=order.accepted_quote_id,
+        **fields,
+        accepted_quote_id=accepted_id,
         platform_fee_rate=fee_rate,
         quotes=[quote_detail(session, quote) for quote in quotes],
-        breakdown=build_breakdown(session, order, fee_rate),
-        qr=current_qr(session, order.id) if pending else None,
+        breakdown=build_breakdown(session, order, fee_rate) if participant else None,
+        qr=current_qr(session, order.id) if participant and pending else None,
     )
 
 
 @router.get("/{order_id}", response_model=OrderDetail)
 def get_order(
     order_id: DbId,
+    client_name: str | None = Query(None, max_length=120, pattern=NO_NUL),
+    technician_id: int | None = Query(None, ge=1, le=2_147_483_647),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
     pey: PeyClient = Depends(get_pey),
 ):
+    if client_name is not None and technician_id is not None:
+        raise HTTPException(422, "Indica client_name o technician_id, no ambos")
+    viewer = Viewer(client_name.strip() if client_name else client_name, technician_id)
     order = session.get(ServiceOrder, order_id)
-    if order is None:
+    # El trabajo de otro cliente se responde igual que uno inexistente.
+    if order is None or (viewer.client_name is not None and viewer.client_name != order.client_name):
         raise HTTPException(404, "Orden no encontrada")
     if order.status == OrderStatus.PENDING_PAYMENT:
         reconcile(session, order.id, pey, settings.platform_fee_rate)
         session.refresh(order)
-    return build_detail(session, order, settings.platform_fee_rate)
+    return build_detail(session, order, settings.platform_fee_rate, viewer)
 
 
 def lock_order(session: Session, order_id: int) -> ServiceOrder:
@@ -279,7 +329,10 @@ def accept_quote(
     order.accepted_quote_id = quote.id
     order.status = OrderStatus.IN_PROGRESS
     session.commit()
-    return build_detail(session, order, settings.platform_fee_rate)
+    # Quien acepta es el dueño del trabajo.
+    return build_detail(
+        session, order, settings.platform_fee_rate, Viewer(client_name=order.client_name)
+    )
 
 
 @router.post("/{order_id}/request-payment", response_model=PaymentRequestOut)

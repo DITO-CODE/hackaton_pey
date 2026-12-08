@@ -6,6 +6,11 @@ export type Identity =
   | { role: 'technician'; id: number; name: string }
 
 const STORAGE_KEY = 'chambitas.identity'
+/** Parámetros con los que la API sabe quién consulta. */
+export function viewerParams(identity: Identity) {
+  return identity.role === 'client' ? { client_name: identity.name } : { technician_id: identity.id }
+}
+
 export const DEFAULT_IDENTITY: Identity = { role: 'client', name: 'Ana' }
 
 export function loadIdentity(): Identity {

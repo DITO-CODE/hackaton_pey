@@ -74,7 +74,9 @@ export function queryString(params: Params): string {
 
 export const api = {
   listOrders: (params: Params = {}) => request<Page<OrderSummary>>(`/orders${queryString(params)}`),
-  getOrder: (id: number) => request<OrderDetail>(`/orders/${id}`),
+  // `viewer` define qué cotizaciones devuelve el servidor.
+  getOrder: (id: number, viewer: { client_name: string } | { technician_id: number }) =>
+    request<OrderDetail>(`/orders/${id}${queryString(viewer)}`),
   createOrder: (body: {
     client_name: string
     title: string

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { JobCard } from '../components/JobCard'
-import { ErrorNote, Loading, Pagination } from '../components/ui'
+import { EmptyState, ErrorNote, Loading, Pagination } from '../components/ui'
 import { useIdentity, type Identity } from '../identity/IdentityContext'
 
 function List({ identity }: { identity: Identity }) {
@@ -20,16 +20,16 @@ function List({ identity }: { identity: Identity }) {
   )
   return (
     <>
-      <h1 className="text-xl font-bold">{identity.role === 'client' ? 'Mis solicitudes' : 'Trabajos donde coticé'}</h1>
+      <h1 className="text-lg font-semibold">{identity.role === 'client' ? 'Mis solicitudes' : 'Trabajos donde coticé'}</h1>
       <ErrorNote message={orders.error} />
       {orders.loading && <Loading />}
       {orders.data?.items.length === 0 && (
-        <p className="card text-center text-slate-500">
+        <EmptyState icon="wrench">
           Aún no tienes trabajos.{' '}
           <Link to="/" className="font-semibold text-brand-700">
             Ir a los trabajos
           </Link>
-        </p>
+        </EmptyState>
       )}
       {orders.data?.items.map((order) => <JobCard key={order.id} order={order} />)}
       {orders.data && <Pagination page={page} totalPages={orders.data.total_pages} onChange={setPage} />}

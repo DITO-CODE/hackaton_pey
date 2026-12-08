@@ -4,6 +4,7 @@ import type { OrderSummary } from '../api/types'
 import { play } from '../effects/sounds'
 import { useIdentity } from '../identity/IdentityContext'
 import { CATEGORIES } from './format'
+import { Icon } from './icons'
 import { Avatar, ErrorNote } from './ui'
 
 export function Composer({ onPublished }: { onPublished: (order: OrderSummary) => void }) {
@@ -36,10 +37,18 @@ export function Composer({ onPublished }: { onPublished: (order: OrderSummary) =
 
   if (!open) {
     return (
-      <section className="card flex items-center gap-3">
+      <section className="card flex items-center gap-3 p-3">
         <Avatar name={identity.name} />
-        <button type="button" onClick={() => setOpen(true)} className="flex-1 cursor-pointer rounded-full border border-slate-300 px-4 py-3 text-left font-semibold text-slate-500 hover:bg-slate-50">
-          ¿Qué necesitas reparar?
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-left text-sm text-slate-500 hover:border-brand-500 hover:bg-white"
+        >
+          <span>¿Qué necesitas reparar?</span>
+          <span aria-hidden className="inline-flex items-center gap-1 font-semibold text-brand-600">
+            <Icon name="plus" />
+            Publicar
+          </span>
         </button>
       </section>
     )
@@ -47,6 +56,7 @@ export function Composer({ onPublished }: { onPublished: (order: OrderSummary) =
 
   return (
     <form onSubmit={publish} className="card animate-pop space-y-3">
+      <h2 className="font-semibold">Publica tu trabajo</h2>
       <input className="field" placeholder="Título, p. ej. Fuga de agua en tarja" value={title} maxLength={160} required autoFocus onChange={(e) => setTitle(e.target.value)} />
       <textarea className="field" rows={3} placeholder="Describe el problema" value={description} maxLength={4000} required onChange={(e) => setDescription(e.target.value)} />
       <select className="field" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría">

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onCelebration, resetCelebrations, type Celebration } from '../effects/celebrate'
 import type { Identity } from '../identity/IdentityContext'
-import { orderDetail, renderAt, stubFetch } from '../testing'
+import { orderDetail, quote, renderAt, stubFetch } from '../testing'
 import { JobDetail } from './JobDetail'
 
 const ana: Identity = { role: 'client', name: 'Ana' }
@@ -40,11 +40,19 @@ describe('detalle del trabajo', () => {
     expect(celebrations).toEqual([])
   })
 
-  it('otro cliente no puede aceptar', async () => {
-    stubFetch(() => [200, orderDetail()])
+  it('el trabajo de otro cliente no se encuentra', async () => {
+    const fetchMock = stubFetch(() => [404, { detail: 'Orden no encontrada' }])
     show({ role: 'client', name: 'Eva' })
-    await screen.findByText(/Este trabajo es de Ana/)
-    expect(screen.queryByRole('button', { name: /Aceptar por/ })).toBeNull()
+    expect(await screen.findByText('Trabajo no encontrado')).toBeTruthy()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/orders/1?client_name=Eva')
+  })
+
+  it('el técnico se identifica y no ve comparador', async () => {
+    const fetchMock = stubFetch(() => [200, orderDetail({ quotes: [quote(2)], quotes_count: 1 })])
+    show({ role: 'technician', id: 2, name: 'Luis' })
+    expect(await screen.findByText(/Ya cotizaste/)).toBeTruthy()
+    expect(screen.queryByText('1 cotización')).toBeNull()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/orders/1?technician_id=2')
   })
 
   it('el técnico envía su cotización', async () => {

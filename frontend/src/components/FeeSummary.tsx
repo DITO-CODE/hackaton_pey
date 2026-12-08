@@ -6,12 +6,12 @@ export function FeeSummary({ amount, rate }: { amount: string; rate: string }) {
   const valid = Number(amount) > 0
   const { total, fee, payout, percent } = splitAmount(valid ? amount : '0', rate)
   return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-      <p className="text-amber-900">
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+      <p className="text-slate-600">
         La plataforma cobra <b>{percent}%</b> por uso, solo cuando el cliente paga. Cotizar es gratis.
       </p>
       {valid && (
-        <dl aria-live="polite" className="mt-2 space-y-1 border-t border-amber-200 pt-2">
+        <dl aria-live="polite" className="mt-2 space-y-1 border-t border-slate-200 pt-2 tabular-nums">
           <div className="flex justify-between">
             <dt>Tu cotización</dt>
             <dd>{money(total)}</dd>

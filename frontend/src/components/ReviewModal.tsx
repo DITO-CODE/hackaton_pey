@@ -47,9 +47,9 @@ export function ReviewModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink-900/60 p-4 backdrop-blur-sm">
       <form onSubmit={send} role="dialog" aria-label="Calificar el trabajo" className="card w-96 max-w-full animate-pop space-y-3 text-center">
-        <h2 className="text-lg font-bold">¿Cómo trabajó {technicianName}?</h2>
+        <h2 className="text-lg font-semibold">¿Cómo trabajó {technicianName}?</h2>
         <div className="flex justify-center gap-1">
           {[1, 2, 3, 4, 5].map((star) => (
             <button

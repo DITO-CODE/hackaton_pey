@@ -43,10 +43,11 @@ afterEach(() => {
 
 describe('Feed', () => {
   it('muestra los trabajos y al técnico le ofrece cotizar', async () => {
-    stubApi()
+    const fetchMock = stubApi()
     show({ role: 'technician', id: 1, name: 'Juan' })
     expect(await screen.findByText('Fuga de agua')).toBeTruthy()
-    expect(screen.getByText('2 cotizaciones')).toBeTruthy()
+    expect(screen.queryByText('2 cotizaciones')).toBeNull()
+    expect(new URL(fetchMock.mock.calls[0][0], 'http://x').searchParams.get('open_only')).toBe('true')
     expect(screen.getByRole('link', { name: 'Cotizar' }).getAttribute('href')).toBe('/trabajos/1')
     expect(screen.queryByText('¿Qué necesitas reparar?')).toBeNull()
   })
@@ -58,6 +59,8 @@ describe('Feed', () => {
     const url = new URL(fetchMock.mock.calls[0][0], 'http://x')
     expect(url.searchParams.get('q')).toBe('fuga')
     expect(url.searchParams.get('category')).toBe('Plomería')
+    expect(url.searchParams.get('client_name')).toBe('Ana')
+    expect(screen.getByText('2 cotizaciones')).toBeTruthy()
   })
 
   it('el cliente publica con su nombre', async () => {

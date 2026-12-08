@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { CATEGORIES } from '../components/format'
-import { Avatar, ErrorNote, Loading, Pagination, Reputation } from '../components/ui'
+import { Avatar, CategoryTag, EmptyState, ErrorNote, Loading, Pagination, Reputation } from '../components/ui'
 
 export function Technicians() {
   const [filters, setFilters] = useState({ q: '', specialty: '', min_rating: '', sort: 'rating', page: 1 })
@@ -13,7 +13,8 @@ export function Technicians() {
 
   return (
     <>
-      <section className="card grid gap-2 @md:grid-cols-2">
+      <h1 className="text-lg font-semibold">Directorio de técnicos</h1>
+      <section className="card grid gap-2 p-3 @md:grid-cols-2">
         <input className="field" type="search" placeholder="Buscar por nombre" maxLength={100} value={filters.q} onChange={(e) => update({ q: e.target.value })} />
         <select className="field" aria-label="Especialidad" value={filters.specialty} onChange={(e) => update({ specialty: e.target.value })}>
           <option value="">Todas las especialidades</option>
@@ -35,17 +36,23 @@ export function Technicians() {
       </section>
       <ErrorNote message={list.error} />
       {list.loading && <Loading />}
-      {list.data?.items.length === 0 && <p className="card text-center text-slate-500">No hay técnicos con esos filtros.</p>}
-      {list.data?.items.map((technician) => (
-        <Link key={technician.id} to={`/tecnicos/${technician.id}`} className="card flex items-center gap-3">
-          <Avatar name={technician.name} />
-          <span className="min-w-0">
-            <span className="block truncate font-semibold">{technician.name}</span>
-            <span className="block text-sm text-slate-600">{technician.specialty}</span>
-            <Reputation technician={technician} />
-          </span>
-        </Link>
-      ))}
+      {list.data?.items.length === 0 && <EmptyState>No hay técnicos con esos filtros.</EmptyState>}
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+        {list.data?.items.map((technician) => (
+          <Link key={technician.id} to={`/tecnicos/${technician.id}`} className="card flex min-w-0 flex-col gap-3 transition-shadow hover:shadow-raised">
+            <span className="flex items-center gap-3">
+              <Avatar name={technician.name} />
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{technician.name}</span>
+                <CategoryTag category={technician.specialty} />
+              </span>
+            </span>
+            <span className="block border-t border-slate-100 pt-3">
+              <Reputation technician={technician} />
+            </span>
+          </Link>
+        ))}
+      </div>
       {list.data && <Pagination page={filters.page} totalPages={list.data.total_pages} onChange={(page) => setFilters({ ...filters, page })} />}
     </>
   )

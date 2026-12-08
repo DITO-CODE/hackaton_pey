@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { OrderDetail } from '../api/types'
 import { useApi } from '../api/useApi'
 import { FeeSummary } from '../components/FeeSummary'
@@ -9,9 +9,9 @@ import { PaymentPanel } from '../components/PaymentPanel'
 import { QuoteComparator } from '../components/QuoteComparator'
 import { QuoteForm } from '../components/QuoteForm'
 import { Stepper } from '../components/Stepper'
-import { Avatar, ErrorNote, Loading } from '../components/ui'
+import { Avatar, CategoryTag, ErrorNote, Loading, StatusBadge } from '../components/ui'
 import { celebrate } from '../effects/celebrate'
-import { useIdentity } from '../identity/IdentityContext'
+import { useIdentity, viewerParams } from '../identity/IdentityContext'
 
 function pollEvery(order: OrderDetail): number | null {
   if (order.status === 'COMPLETED_RATED') return null
@@ -39,38 +39,34 @@ function Body({ order, reload }: { order: OrderDetail; reload: () => void }) {
   const [identity] = useIdentity()
   const accepted = order.quotes.find((quote) => quote.id === order.accepted_quote_id)
   const open = order.status === 'OPEN_FOR_QUOTES' || order.status === 'QUOTES_RECEIVED'
-  const isOwner = identity.role === 'client' && identity.name === order.client_name
-  const participant = isOwner || (identity.role === 'technician' && accepted?.technician_id === identity.id)
+  // A un cliente el servidor solo le entrega sus propios trabajos.
+  const participant =
+    identity.role === 'client' || (identity.role === 'technician' && accepted?.technician_id === identity.id)
   usePaidCelebration(order, participant)
 
   if (identity.role === 'technician') {
+    // El servidor solo envía la cotización de este técnico.
     const mine = order.quotes.find((quote) => quote.technician_id === identity.id)
     if (open && !mine) {
       return (
-        <>
-          {/* La key evita que el borrador de un técnico pase a otro. */}
-          <QuoteForm
-            key={identity.id}
-            orderId={order.id}
-            technicianId={identity.id}
-            feeRate={order.platform_fee_rate}
-            onSent={reload}
-          />
-          {order.quotes.length > 0 && <QuoteComparator order={order} canAccept={false} onAccepted={reload} />}
-        </>
+        // La key evita que el borrador de un técnico pase a otro.
+        <QuoteForm
+          key={identity.id}
+          orderId={order.id}
+          technicianId={identity.id}
+          feeRate={order.platform_fee_rate}
+          onSent={reload}
+        />
       )
     }
     if (open && mine) {
       return (
-        <>
-          <div className="card space-y-3">
-            <p>
-              Ya cotizaste <b>{money(mine.amount)}</b>. Esperando la decisión del cliente.
-            </p>
-            <FeeSummary amount={mine.amount} rate={order.platform_fee_rate} />
-          </div>
-          <QuoteComparator order={order} canAccept={false} onAccepted={reload} />
-        </>
+        <div className="card space-y-3">
+          <p>
+            Ya cotizaste <b>{money(mine.amount)}</b>. Esperando la decisión del cliente.
+          </p>
+          <FeeSummary amount={mine.amount} rate={order.platform_fee_rate} />
+        </div>
       )
     }
     if (!mine) {
@@ -87,24 +83,25 @@ function Body({ order, reload }: { order: OrderDetail; reload: () => void }) {
   }
   return (
     <>
-      {!isOwner && (
-        <p className="card text-sm text-slate-500">
-          Este trabajo es de {order.client_name}. Para gestionarlo, usa ese nombre en el selector de arriba.
-        </p>
-      )}
-      {accepted && (
-        <PaymentPanel order={order} role={isOwner ? 'owner' : 'viewer'} technicianName={accepted.technician.name} reload={reload} />
-      )}
-      <QuoteComparator order={order} canAccept={isOwner && order.status === 'QUOTES_RECEIVED'} onAccepted={reload} />
+      {accepted && <PaymentPanel order={order} role="owner" technicianName={accepted.technician.name} reload={reload} />}
+      <QuoteComparator order={order} canAccept={order.status === 'QUOTES_RECEIVED'} onAccepted={reload} />
     </>
   )
 }
 
 export function JobDetail() {
   const id = Number(useParams().id)
+  const [identity] = useIdentity()
   const order = useApi(
-    () => (Number.isInteger(id) && id > 0 ? api.getOrder(id) : Promise.reject(new Error('Trabajo no encontrado'))),
-    String(id),
+    async () => {
+      const missing = new Error('Trabajo no encontrado')
+      if (!Number.isInteger(id) || id <= 0) throw missing
+      return api.getOrder(id, viewerParams(identity)).catch((error) => {
+        throw error instanceof ApiError && error.status === 404 ? missing : error
+      })
+    },
+    // Con la identidad en la clave no se muestran datos del usuario anterior.
+    JSON.stringify([id, identity]),
     pollEvery,
   )
 
@@ -114,23 +111,27 @@ export function JobDetail() {
   const data = order.data
   return (
     <>
-      <article className="card space-y-3">
-        <header className="flex items-center gap-3">
-          <Avatar name={data.client_name} />
-          <div>
-            <p className="font-semibold">{data.client_name}</p>
-            <p className="text-xs text-slate-500">
-              {timeAgo(data.created_at)} · {data.num_ref}
-              {data.category && ` · ${data.category}`}
-            </p>
-          </div>
+      <article className="card space-y-4">
+        <header className="flex flex-wrap items-center gap-2">
+          {data.category && <CategoryTag category={data.category} />}
+          <StatusBadge status={data.status} />
+          <span className="ml-auto text-xs text-slate-500">{data.num_ref}</span>
         </header>
-        <h1 className="text-2xl font-bold break-words">{data.title}</h1>
-        <p className="break-words whitespace-pre-line text-slate-600">{data.description}</p>
+        <div>
+          <h1 className="text-2xl font-bold break-words">{data.title}</h1>
+          <p className="mt-1 text-sm break-words whitespace-pre-line text-slate-600">{data.description}</p>
+        </div>
+        <div className="flex items-center gap-3 border-t border-slate-100 pt-3">
+          <Avatar name={data.client_name} size="h-9 w-9 text-xs" />
+          <div>
+            <p className="text-sm font-semibold">{data.client_name}</p>
+            <p className="text-xs text-slate-500">Publicado {timeAgo(data.created_at)}</p>
+          </div>
+        </div>
         <Stepper status={data.status} />
       </article>
       <ErrorNote message={order.error} />
-      <Body key={data.id} order={data} reload={order.reload} />
+      <Body key={JSON.stringify([data.id, identity])} order={data} reload={order.reload} />
     </>
   )
 }

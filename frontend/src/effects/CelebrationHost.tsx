@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { money } from '../components/format'
+import { Icon } from '../components/icons'
 import { onCelebration, type Celebration } from './celebrate'
 import { Confetti } from './Confetti'
 import { SuccessCheck } from './SuccessCheck'
@@ -16,7 +17,7 @@ function CountUp({ amount }: { amount: string }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [amount])
-  return <p className="text-4xl font-extrabold text-emerald-600">{money(value)}</p>
+  return <p className="text-4xl font-bold tracking-tight text-emerald-600 tabular-nums">{money(value)}</p>
 }
 
 /** Una sola capa para toda la app (también en la vista doble de la demo). */
@@ -35,11 +36,15 @@ export function CelebrationHost() {
     <div
       role="status"
       onClick={() => setCurrent(null)}
-      className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-slate-900/60"
+      className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-ink-900/60 backdrop-blur-sm"
     >
       {current.kind === 'paid' && <Confetti />}
-      <div className="relative w-80 max-w-[90vw] animate-pop rounded-3xl bg-white p-8 text-center shadow-2xl">
-        {current.kind === 'sent' && <div className="absolute left-1/2 top-10 animate-fly text-5xl">✈️</div>}
+      <div className="relative w-80 max-w-[90vw] animate-pop rounded-2xl bg-white p-8 text-center shadow-2xl">
+        {current.kind === 'sent' && (
+          <div className="absolute top-10 left-1/2 animate-fly text-brand-600">
+            <Icon name="send" className="h-12 w-12" />
+          </div>
+        )}
         <SuccessCheck />
         <p className="mt-4 text-xl font-bold">{current.title}</p>
         {current.amount && <CountUp amount={current.amount} />}

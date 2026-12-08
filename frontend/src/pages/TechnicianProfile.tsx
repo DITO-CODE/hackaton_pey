@@ -2,7 +2,7 @@ import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { timeAgo } from '../components/format'
-import { Avatar, ErrorNote, Loading, Reputation } from '../components/ui'
+import { Avatar, CategoryTag, ErrorNote, Loading, Reputation, Stars } from '../components/ui'
 
 export function TechnicianProfile() {
   const id = Number(useParams().id)
@@ -16,30 +16,30 @@ export function TechnicianProfile() {
   return (
     <>
       <section className="card overflow-hidden p-0">
-        <div className="h-20 bg-gradient-to-r from-brand-500 to-amber-300" />
+        <div className="h-24 bg-gradient-to-br from-ink-900 via-ink-800 to-brand-700" />
         <div className="px-4 pb-4">
-          <div className="-mt-10 w-fit rounded-full border-4 border-white">
+          <div className="-mt-10 w-fit rounded-full ring-4 ring-white">
             <Avatar name={technician.name} size="h-20 w-20 text-2xl" />
           </div>
           <h1 className="mt-2 text-2xl font-bold">{technician.name}</h1>
-          <p className="text-slate-600">{technician.specialty}</p>
+          <div className="mt-1 mb-2">
+            <CategoryTag category={technician.specialty} />
+          </div>
           <Reputation technician={technician} />
-          {technician.bio && <p className="mt-3 break-words whitespace-pre-line">{technician.bio}</p>}
+          {technician.bio && <p className="mt-3 text-sm break-words whitespace-pre-line text-slate-600">{technician.bio}</p>}
         </div>
       </section>
       <section className="card">
-        <h2 className="mb-2 font-bold">Reseñas de trabajos pagados</h2>
+        <h2 className="eyebrow mb-1">Reseñas de trabajos pagados</h2>
         {technician.reviews.length === 0 && <p className="text-slate-500">Todavía no tiene reseñas.</p>}
         <ul className="divide-y divide-slate-100">
           {technician.reviews.map((review) => (
             <li key={review.id} className="py-3">
               <p>
-                <span className="text-amber-500" aria-label={`${review.rating} de 5`}>
-                  {'★'.repeat(review.rating)}
-                </span>{' '}
+                <Stars rating={review.rating} />{' '}
                 <span className="text-xs text-slate-400">{timeAgo(review.created_at)}</span>
               </p>
-              <p className="break-words">{review.comment}</p>
+              <p className="text-sm break-words text-slate-700">{review.comment}</p>
             </li>
           ))}
         </ul>

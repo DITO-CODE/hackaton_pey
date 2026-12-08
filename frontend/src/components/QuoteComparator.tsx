@@ -5,10 +5,11 @@ import type { OrderDetail, QuoteDetail } from '../api/types'
 import { celebrate } from '../effects/celebrate'
 import { play } from '../effects/sounds'
 import { money } from './format'
-import { Avatar, ErrorNote, Reputation } from './ui'
+import { Icon } from './icons'
+import { Avatar, ErrorNote, Reputation, Stars } from './ui'
 
 function Badge({ children }: { children: string }) {
-  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">{children}</span>
+  return <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 ring-inset">{children}</span>
 }
 
 export function QuoteComparator({ order, canAccept, onAccepted }: { order: OrderDetail; canAccept: boolean; onAccepted: () => void }) {
@@ -41,7 +42,7 @@ export function QuoteComparator({ order, canAccept, onAccepted }: { order: Order
 
   return (
     <section className="space-y-3">
-      <h2 className="font-bold">
+      <h2 className="eyebrow">
         {quotes.length} {quotes.length === 1 ? 'cotización' : 'cotizaciones'}
       </h2>
       <ErrorNote message={error} />
@@ -66,16 +67,21 @@ export function QuoteComparator({ order, canAccept, onAccepted }: { order: Order
               </p>
             </div>
             <div className="text-right">
-              <p className="text-2xl font-extrabold">{money(quote.amount)}</p>
-              {quote.estimated_time && <p className="text-sm text-slate-500">⏱ {quote.estimated_time}</p>}
+              <p className="text-2xl font-bold tracking-tight tabular-nums">{money(quote.amount)}</p>
+              {quote.estimated_time && (
+                <p className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <Icon name="clock" className="h-3.5 w-3.5" />
+                  {quote.estimated_time}
+                </p>
+              )}
             </div>
           </div>
-          {quote.notes && <p className="mt-2 break-words text-slate-600">{quote.notes}</p>}
+          {quote.notes && <p className="mt-3 text-sm break-words text-slate-600">{quote.notes}</p>}
           {quote.technician.recent_reviews.length > 0 && (
-            <ul className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-sm text-slate-500">
+            <ul className="mt-3 space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
               {quote.technician.recent_reviews.map((review) => (
                 <li key={review.id} className="break-words">
-                  <span className="text-amber-500">{'★'.repeat(review.rating)}</span> {review.comment}
+                  <Stars rating={review.rating} /> {review.comment}
                 </li>
               ))}
             </ul>

@@ -5,12 +5,13 @@ import type { Breakdown, OrderDetail, Qr } from '../api/types'
 import { playOnce } from '../effects/celebrate'
 import { play } from '../effects/sounds'
 import { money } from './format'
+import { Icon } from './icons'
 import { ReviewModal } from './ReviewModal'
 import { ErrorNote } from './ui'
 
 function BreakdownTable({ breakdown }: { breakdown: Breakdown }) {
   return (
-    <dl className="w-full space-y-1 text-sm">
+    <dl className="w-full space-y-1.5 rounded-lg bg-slate-50 p-4 text-left text-sm tabular-nums">
       <div className="flex justify-between text-base font-bold">
         <dt>Total</dt>
         <dd>{money(breakdown.total)}</dd>
@@ -117,12 +118,15 @@ export function PaymentPanel({
             </button>
           </>
         ) : (
-          <p>🛠️ {technicianName} está trabajando. El cobro aparece aquí al entregar.</p>
+          <p className="inline-flex items-center gap-2 text-sm text-slate-600">
+            <Icon name="wrench" className="h-5 w-5 text-brand-600" />
+            {technicianName} está trabajando. El cobro aparece aquí al entregar.
+          </p>
         ))}
 
       {order.status === 'PENDING_PAYMENT' && order.qr && order.breakdown && (
         <>
-          <h2 className="font-bold">Pago con CoDi</h2>
+          <h2 className="font-semibold">Pago con CoDi</h2>
           {role === 'viewer' ? (
             <p className="text-slate-500">Esperando el pago del cliente.</p>
           ) : (
@@ -136,7 +140,14 @@ export function PaymentPanel({
         </>
       )}
 
-      {paid && <p className="animate-pop text-xl font-extrabold text-emerald-600">✅ Pago confirmado</p>}
+      {paid && (
+        <p className="flex animate-pop items-center gap-2 text-lg font-semibold text-emerald-700">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <Icon name="check" />
+          </span>
+          Pago confirmado
+        </p>
+      )}
       {role !== 'viewer' && order.breakdown && <BreakdownTable breakdown={order.breakdown} />}
       <ErrorNote message={error} />
 

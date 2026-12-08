@@ -46,7 +46,7 @@ export function QuoteForm({
 
   return (
     <form onSubmit={send} className="card space-y-3">
-      <h2 className="font-bold">Envía tu cotización (gratis)</h2>
+      <h2 className="font-semibold">Envía tu cotización (gratis)</h2>
       <div className="grid gap-3 @md:grid-cols-2">
         <label className="text-sm font-medium">
           Precio (MXN)

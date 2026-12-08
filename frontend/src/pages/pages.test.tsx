@@ -51,8 +51,8 @@ describe('páginas', () => {
   it('la demo muestra cliente y técnico a la vez', async () => {
     stubFetch((url) => [200, url.startsWith('/api/technicians/') ? { ...juan, reviews: [] } : url.startsWith('/api/technicians') ? page([juan]) : page([])])
     render(<Demo />)
-    const client = await screen.findByRole('region', { name: '👤 Cliente' })
-    const technician = screen.getByRole('region', { name: '🔧 Técnico' })
+    const client = await screen.findByRole('region', { name: 'Cliente' })
+    const technician = screen.getByRole('region', { name: 'Técnico' })
     expect(within(client).getByText('¿Qué necesitas reparar?')).toBeTruthy()
     expect(within(technician).queryByText('¿Qué necesitas reparar?')).toBeNull()
   })
@@ -62,7 +62,7 @@ describe('demo sin técnicos', () => {
   it('no inventa una identidad', async () => {
     stubFetch(() => [200, page([])])
     render(<Demo />)
-    const technician = await screen.findByRole('region', { name: '🔧 Técnico' })
+    const technician = await screen.findByRole('region', { name: 'Técnico' })
     expect(within(technician).getByText(/Aún no hay técnicos/)).toBeTruthy()
     expect(within(technician).queryByRole('button')).toBeNull()
   })

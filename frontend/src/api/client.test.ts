@@ -36,11 +36,11 @@ describe('api', () => {
 
   it('traduce los campos de un 422', async () => {
     respond(422, { detail: [{ loc: ['body', 'amount'] }, { loc: ['body', 'title'] }] })
-    await expect(api.getOrder(1)).rejects.toThrow('Revisa: precio, título')
+    await expect(api.getOrder(1, { technician_id: 1 })).rejects.toThrow('Revisa: precio, título')
   })
 
   it('avisa si no hay conexión', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
-    await expect(api.getOrder(1)).rejects.toThrow('No hay conexión')
+    await expect(api.getOrder(1, { technician_id: 1 })).rejects.toThrow('No hay conexión')
   })
 })

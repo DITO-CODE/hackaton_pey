@@ -82,7 +82,7 @@ def test_detail_includes_quotes_with_reputation(client, db):
     db.add(Quote(order_id=order.id, technician_id=technician.id, amount=Decimal("650.00")))
     db.commit()
 
-    body = client.get(f"/api/orders/{order.id}").json()
+    body = client.get(f"/api/orders/{order.id}?client_name=Ana").json()
 
     quote = body["quotes"][0]
     assert quote["amount"] == "650.00"
@@ -93,7 +93,7 @@ def test_detail_includes_quotes_with_reputation(client, db):
 
 
 def test_detail_of_pending_payment_estimates_breakdown(client, pending_order):
-    body = client.get(f"/api/orders/{pending_order[0].id}").json()
+    body = client.get(f"/api/orders/{pending_order[0].id}?client_name=Ana").json()
 
     assert body["breakdown"] == {
         "total": "650.00",
@@ -151,14 +151,10 @@ def test_feed_filters(client, feed, query, expected):
 
 
 def test_feed_counts_quotes(client, feed):
-    items = client.get("/api/orders").json()["items"]
+    items = client.get("/api/orders?client_name=Ana").json()["items"]
 
-    assert {item["num_ref"]: item["quotes_count"] for item in items} == {
-        "ORD-1": 2,
-        "ORD-2": 1,
-        "ORD-3": 0,
-    }
-    assert client.get("/api/orders/1").json()["quotes_count"] == 2
+    assert {item["num_ref"]: item["quotes_count"] for item in items} == {"ORD-1": 2, "ORD-3": 0}
+    assert client.get("/api/orders/1?client_name=Ana").json()["quotes_count"] == 2
 
 
 def test_my_jobs_include_rated(client, db, feed):

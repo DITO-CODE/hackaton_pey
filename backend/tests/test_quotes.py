@@ -18,7 +18,8 @@ def quote(client, technician_id=1, order_id=1, **extra):
 
 
 def status_of(client, order_id=1):
-    return client.get(f"/api/orders/{order_id}").json()["status"]
+    # El estado real solo lo ve el dueño.
+    return client.get(f"/api/orders/{order_id}?client_name=Ana").json()["status"]
 
 
 def test_quotes_move_order_to_received(client, setup):

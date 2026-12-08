@@ -108,7 +108,7 @@ def test_failed_regeneration_keeps_qr(client, db, pey, in_progress):
     pey.error_methods = ("POST",)  # la consulta responde; falla crear el QR nuevo
 
     assert request_payment(client).status_code == 502
-    body = client.get("/api/orders/1").json()
+    body = client.get("/api/orders/1?client_name=Ana").json()
     assert body["status"] == "PENDING_PAYMENT"
     assert body["qr"]["codi_qr_id"] == "IDC-1"
 
@@ -141,7 +141,7 @@ def test_fallback_closes_order_and_webhook_is_duplicate(client, pey, send, in_pr
     request_payment(client)
     pey.transactions["IDC-1"] = paid()
 
-    body = client.get("/api/orders/1").json()
+    body = client.get("/api/orders/1?client_name=Ana").json()
 
     assert body["status"] == "PAID_DELIVERED"
     assert body["breakdown"]["confirmed"] is True
@@ -205,4 +205,4 @@ def test_qr_reports_seconds_left(client, db, pey, in_progress):
     expire_qr(db)
     pey.error_status = 503  # el detalle responde aunque la consulta falle
 
-    assert client.get("/api/orders/1").json()["qr"]["seconds_left"] == 0
+    assert client.get("/api/orders/1?client_name=Ana").json()["qr"]["seconds_left"] == 0

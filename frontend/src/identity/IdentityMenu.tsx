@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { CATEGORIES } from '../components/format'
+import { Icon } from '../components/icons'
 import { Avatar, ErrorNote, Reputation } from '../components/ui'
 import { useIdentity } from './IdentityContext'
 
@@ -88,23 +89,24 @@ export function IdentityMenu() {
           setOpen(!open)
         }}
         aria-expanded={open}
-        className="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3"
+        className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 py-1 pr-2 pl-1 text-white hover:bg-white/10"
       >
         <Avatar name={identity.name} size="h-8 w-8 text-xs" />
         <span className="text-left leading-tight">
           <span className="block max-w-28 truncate text-sm font-semibold">{identity.name}</span>
-          <span className="block text-xs text-slate-500">{identity.role === 'client' ? 'Cliente' : 'Técnico'} ▾</span>
+          <span className="block text-xs text-slate-300">{identity.role === 'client' ? 'Cliente' : 'Técnico'}</span>
         </span>
+        <Icon name="chevron" className="h-4 w-4 text-slate-300" />
       </button>
       {open && (
-        <div className="card absolute right-0 z-30 mt-2 w-72 shadow-xl">
-          <div className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1">
+        <div className="card absolute right-0 z-30 mt-2 w-72 p-3 text-slate-900 shadow-raised">
+          <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
             {(['client', 'technician'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => setRole(option)}
-                className={`cursor-pointer rounded-full py-1 text-sm font-semibold ${role === option ? 'bg-white shadow' : 'text-slate-500'}`}
+                className={`cursor-pointer rounded-md py-1 text-sm font-semibold ${role === option ? 'bg-white shadow' : 'text-slate-500'}`}
               >
                 {option === 'client' ? 'Soy cliente' : 'Soy técnico'}
               </button>

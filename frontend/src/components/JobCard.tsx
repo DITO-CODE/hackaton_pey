@@ -1,41 +1,44 @@
 import { Link } from 'react-router-dom'
 import type { OrderSummary } from '../api/types'
 import { useIdentity } from '../identity/IdentityContext'
-import { STATUS_LABELS, timeAgo } from './format'
-import { Avatar } from './ui'
+import { timeAgo } from './format'
+import { categoryIcon, Icon } from './icons'
+import { CategoryTag, StatusBadge } from './ui'
 
 export function JobCard({ order, highlight = false }: { order: OrderSummary; highlight?: boolean }) {
   const [identity] = useIdentity()
   const open = order.status === 'OPEN_FOR_QUOTES' || order.status === 'QUOTES_RECEIVED'
   const count = order.quotes_count
+  const quoting = identity.role === 'technician' && open
 
   return (
-    <article className={`card ${highlight ? 'animate-flash' : ''}`}>
-      <header className="flex items-center gap-3">
-        <Avatar name={order.client_name} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{order.client_name}</p>
+    <article className={`card transition-shadow hover:shadow-raised ${highlight ? 'animate-flash' : ''}`}>
+      <header className="flex flex-wrap items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+          <Icon name={categoryIcon(order.category)} className="h-5 w-5" />
+        </span>
+        {/* En pantallas angostas el estado baja de línea en vez de aplastar el título. */}
+        <div className="min-w-0 flex-1 basis-44">
+          <h3 className="font-semibold break-words text-slate-900">{order.title}</h3>
           <p className="text-xs text-slate-500">
-            {timeAgo(order.created_at)} · {order.num_ref}
+            {order.client_name} · {timeAgo(order.created_at)} · {order.num_ref}
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${open ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-          {STATUS_LABELS[order.status]}
+        <span className="ml-auto">
+          <StatusBadge status={order.status} />
         </span>
       </header>
-      <h3 className="mt-3 text-lg font-bold break-words">{order.title}</h3>
-      <p className="line-clamp-3 break-words whitespace-pre-line text-slate-600">{order.description}</p>
-      {order.category && (
-        <span className="mt-2 inline-block rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-          {order.category}
-        </span>
-      )}
-      <footer className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-        <span className="text-sm text-slate-500">
-          {count === 0 ? 'Sin cotizaciones aún' : `${count} ${count === 1 ? 'cotización' : 'cotizaciones'}`}
-        </span>
-        <Link to={`/trabajos/${order.id}`} className={identity.role === 'technician' && open ? 'btn' : 'btn-ghost'}>
-          {identity.role === 'technician' && open ? 'Cotizar' : 'Ver detalle'}
+      <p className="mt-3 line-clamp-2 text-sm break-words whitespace-pre-line text-slate-600">{order.description}</p>
+      <footer className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+        {order.category && <CategoryTag category={order.category} />}
+        {identity.role === 'client' && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+            <Icon name="chat" className="h-3.5 w-3.5" />
+            {count === 0 ? 'Sin cotizaciones aún' : `${count} ${count === 1 ? 'cotización' : 'cotizaciones'}`}
+          </span>
+        )}
+        <Link to={`/trabajos/${order.id}`} className={`ml-auto ${quoting ? 'btn' : 'btn-ghost'}`}>
+          {quoting ? 'Cotizar' : 'Ver detalle'}
         </Link>
       </footer>
     </article>
