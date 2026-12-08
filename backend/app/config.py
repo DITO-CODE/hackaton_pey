@@ -15,6 +15,9 @@ class Settings:
     def __post_init__(self):
         if not 0 <= self.platform_fee_rate <= 1:
             raise ValueError("PLATFORM_FEE_RATE debe estar entre 0 y 1")
+        # El navegador redondea la tasa a 4 decimales; con más, mostraría otra comisión.
+        if self.platform_fee_rate != self.platform_fee_rate.quantize(Decimal("0.0001")):
+            raise ValueError("PLATFORM_FEE_RATE admite máximo 4 decimales")
         amount = self.pey_test_amount
         # Pey interpreta 0 como "el pagador elige el monto".
         if amount is not None and (amount <= 0 or amount != amount.quantize(Decimal("0.01"))):

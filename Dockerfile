@@ -14,4 +14,5 @@ COPY backend/app ./app
 COPY backend/scripts ./scripts
 COPY --from=frontend /build/dist ./static
 USER nobody
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Carga los datos de ejemplo (una sola vez) y arranca aunque eso falle.
+CMD ["sh", "-c", "python -m scripts.seed || echo 'No se cargaron los datos de ejemplo'; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

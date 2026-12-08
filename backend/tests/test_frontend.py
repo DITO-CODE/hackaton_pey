@@ -43,3 +43,23 @@ def test_without_build_nothing_changes(tmp_path):
     mount_frontend(app, tmp_path)
 
     assert TestClient(app).get("/").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/", "/demo"])
+def test_head_requests_are_accepted(site, path):
+    assert site.head(path).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path, target",
+    [
+        ("/api/ping/", "/api/ping"),
+        ("/demo/?q=1", "/demo?q=1"),
+        ("//evil.com/", "/evil.com"),
+        ("/%5Cevil.com/", "/%5Cevil.com"),
+    ],
+)
+def test_trailing_slash_redirects_within_the_site(site, path, target):
+    response = site.get("http://testserver" + path, follow_redirects=False)
+
+    assert (response.status_code, response.headers["location"]) == (307, target)

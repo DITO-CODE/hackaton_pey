@@ -41,3 +41,8 @@ def test_num_ref_is_numeric_and_short():
 def test_invalid_test_amount(amount):
     with pytest.raises(ValueError):
         Settings(pey_test_amount=Decimal(amount))
+
+
+def test_fee_rate_with_more_than_four_decimals_is_rejected():
+    with pytest.raises(ValueError):
+        Settings(platform_fee_rate=Decimal("0.033333"))
