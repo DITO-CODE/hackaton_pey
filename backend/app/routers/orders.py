@@ -12,15 +12,20 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session, paginate
 from app.models import (
+    DEMO_AMOUNT,
+    OWN_ACCOUNT,
     CodiQr,
     OrderStatus,
+    PaymentEvent,
+    PaymentOutcome,
     Quote,
     QuoteStatus,
     Review,
     ServiceOrder,
     Technician,
+    is_demo_account,
 )
-from app.money import CENT, build_concept, pey_num_ref, split_amount
+from app.money import CENT, build_concept, pey_num_ref
 from app.payments import apply_consulted_payments
 from app.pey import QR_EXPIRATION_SECONDS, PeyClient, PeyError, get_pey
 from app.routers.technicians import recent_reviews
@@ -142,22 +147,53 @@ def list_orders(
     return result
 
 
-def build_breakdown(
-    session: Session, order: ServiceOrder, fee_rate: Decimal
-) -> Breakdown | None:
+def build_breakdown(session: Session, order: ServiceOrder) -> Breakdown | None:
+    # Pagada: manda el QR que la cerró. Por cobrar: la cuenta actual del técnico.
     if order.gross_amount is not None:
-        return Breakdown(
-            total=order.gross_amount,
-            platform_fee=order.platform_fee,
-            technician_payout=order.technician_payout,
-            confirmed=True,
-        )
+        account = paid_account_of(session, order)
+    else:
+        account = payout_account_of(session, order)
+    demo = is_demo_account(account)
+    if order.gross_amount is not None:
+        # Las órdenes cobradas antes (con comisión) no se pagaron directo al técnico.
+        direct = not demo and not order.platform_fee
+        return Breakdown(total=order.gross_amount, confirmed=True, direct=direct, demo=demo)
     if order.status != OrderStatus.PENDING_PAYMENT:
         return None
     # Estimado para la pantalla de cobro; se guarda solo al confirmarse el pago.
     total = session.get(Quote, order.accepted_quote_id).amount
-    fee, payout = split_amount(total, fee_rate)
-    return Breakdown(total=total, platform_fee=fee, technician_payout=payout, confirmed=False)
+    return Breakdown(total=total, confirmed=False, direct=not demo, demo=demo)
+
+
+def paid_account_of(session: Session, order: ServiceOrder) -> str | None:
+    return session.scalar(
+        select(CodiQr.payout_account)
+        .join(PaymentEvent, PaymentEvent.codi_qr_id == CodiQr.codi_qr_id)
+        .where(CodiQr.order_id == order.id, PaymentEvent.outcome == PaymentOutcome.APPLIED)
+        .limit(1)
+    )
+
+
+def payout_account_of(session: Session, order: ServiceOrder, lock: bool = False) -> str | None:
+    """Cuenta donde cobra el técnico elegido.
+
+    Con lock, nadie puede cambiarla hasta que termine la transacción.
+    """
+    stmt = (
+        select(Technician.payout_account)
+        .join(Quote, Quote.technician_id == Technician.id)
+        .where(Quote.id == order.accepted_quote_id)
+    )
+    if lock:
+        stmt = stmt.with_for_update(read=True, of=Technician)
+    return session.scalar(stmt)
+
+
+def visible_qr(session: Session, order: ServiceOrder) -> CodiQr | None:
+    """El QR vigente, solo si deposita donde hoy cobra el técnico."""
+    qr = current_qr(session, order.id)
+    account = payout_account_of(session, order)
+    return qr if qr and account and qr.payout_account == account else None
 
 
 def current_qr(session: Session, order_id: int) -> CodiQr | None:
@@ -182,7 +218,7 @@ class QrCheck:
     error: PeyError | None = None
 
 
-def check_qrs(session: Session, order_id: int, pey: PeyClient, fee_rate: Decimal) -> QrCheck:
+def check_qrs(session: Session, order_id: int, pey: PeyClient) -> QrCheck:
     """Consulta todos los QR de la orden: uno reemplazado pudo pagarse antes de expirar."""
     qrs = session.execute(
         select(CodiQr.codi_qr_id, CodiQr.expires_at)
@@ -201,18 +237,18 @@ def check_qrs(session: Session, order_id: int, pey: PeyClient, fee_rate: Decimal
             break  # Si Pey está caído o limitando, no insistir con los demás.
         if paid:
             check.paid = True
-            apply_consulted_payments(session, paid, codi_qr_id, fee_rate)
+            apply_consulted_payments(session, paid, codi_qr_id)
         if pending and datetime.now(timezone.utc) < expires_at + PENDING_GRACE:
             check.in_process = True
     return check
 
 
-def reconcile(session: Session, order_id: int, pey: PeyClient, fee_rate: Decimal):
+def reconcile(session: Session, order_id: int, pey: PeyClient):
     now = time.monotonic()
     if now - last_reconciliation.get(order_id, float("-inf")) < RECONCILE_EVERY_SECONDS:
         return
     last_reconciliation[order_id] = now
-    check_qrs(session, order_id, pey, fee_rate)
+    check_qrs(session, order_id, pey)
 
 
 @dataclass
@@ -223,9 +259,7 @@ class Viewer:
     technician_id: int | None = None
 
 
-def build_detail(
-    session: Session, order: ServiceOrder, fee_rate: Decimal, viewer: Viewer
-) -> OrderDetail:
+def build_detail(session: Session, order: ServiceOrder, viewer: Viewer) -> OrderDetail:
     """Cada quien ve lo suyo: el dueño todo; un técnico, solo su cotización."""
     owner = viewer.client_name == order.client_name
     accepted_id = order.accepted_quote_id
@@ -248,10 +282,9 @@ def build_detail(
     return OrderDetail(
         **fields,
         accepted_quote_id=accepted_id,
-        platform_fee_rate=fee_rate,
         quotes=[quote_detail(session, quote) for quote in quotes],
-        breakdown=build_breakdown(session, order, fee_rate) if participant else None,
-        qr=current_qr(session, order.id) if participant and pending else None,
+        breakdown=build_breakdown(session, order) if participant else None,
+        qr=visible_qr(session, order) if participant and pending else None,
     )
 
 
@@ -261,7 +294,6 @@ def get_order(
     client_name: str | None = Query(None, max_length=120, pattern=NO_NUL),
     technician_id: int | None = Query(None, ge=1, le=2_147_483_647),
     session: Session = Depends(get_session),
-    settings: Settings = Depends(get_settings),
     pey: PeyClient = Depends(get_pey),
 ):
     if client_name is not None and technician_id is not None:
@@ -272,9 +304,9 @@ def get_order(
     if order is None or (viewer.client_name is not None and viewer.client_name != order.client_name):
         raise HTTPException(404, "Orden no encontrada")
     if order.status == OrderStatus.PENDING_PAYMENT:
-        reconcile(session, order.id, pey, settings.platform_fee_rate)
+        reconcile(session, order.id, pey)
         session.refresh(order)
-    return build_detail(session, order, settings.platform_fee_rate, viewer)
+    return build_detail(session, order, viewer)
 
 
 def lock_order(session: Session, order_id: int) -> ServiceOrder:
@@ -311,7 +343,6 @@ def accept_quote(
     order_id: DbId,
     quote_id: DbId,
     session: Session = Depends(get_session),
-    settings: Settings = Depends(get_settings),
 ):
     order = lock_order(session, order_id)
     if order.status != OrderStatus.QUOTES_RECEIVED:
@@ -330,9 +361,7 @@ def accept_quote(
     order.status = OrderStatus.IN_PROGRESS
     session.commit()
     # Quien acepta es el dueño del trabajo.
-    return build_detail(
-        session, order, settings.platform_fee_rate, Viewer(client_name=order.client_name)
-    )
+    return build_detail(session, order, Viewer(client_name=order.client_name))
 
 
 @router.post("/{order_id}/request-payment", response_model=PaymentRequestOut)
@@ -342,7 +371,6 @@ def request_payment(
     settings: Settings = Depends(get_settings),
     pey: PeyClient = Depends(get_pey),
 ):
-    fee_rate = settings.platform_fee_rate
     # El bloqueo se mantiene al llamar a Pey: un doble clic no crea dos QR.
     order = lock_order(session, order_id)
 
@@ -351,21 +379,41 @@ def request_payment(
             order_id=order.id,
             status=order.status,
             qr=QrOut.model_validate(qr),
-            breakdown=build_breakdown(session, order, fee_rate),
+            breakdown=build_breakdown(session, order),
         )
+
+    if order.status not in (OrderStatus.IN_PROGRESS, OrderStatus.PENDING_PAYMENT):
+        raise HTTPException(409, "La orden no está lista para cobrar")
+    # Se cobra directo al técnico: nunca a la cuenta de la plataforma en su lugar.
+    def current_account() -> str:
+        account = payout_account_of(session, order, lock=True)
+        if account is None:
+            raise HTTPException(409, "El técnico aún no tiene una cuenta para recibir pagos")
+        if is_demo_account(account) and not settings.demo_payouts:
+            raise HTTPException(409, "La cuenta es de demostración y ese modo está apagado")
+        return account
+
+    account = current_account()
 
     if order.status == OrderStatus.PENDING_PAYMENT:
         qr = current_qr(session, order.id)
         if qr.expires_at > datetime.now(timezone.utc):
-            return respond(qr)
+            if qr.payout_account == account:
+                return respond(qr)
+            # Pey no permite anularlo: crear otro permitiría pagar dos veces.
+            raise HTTPException(409, "El cobro anterior aún puede pagarse: espera a que expire")
         expired_id = qr.codi_qr_id
         # Antes de cobrar de nuevo, confirmar que ningún QR de la orden fue pagado.
-        check = check_qrs(session, order_id, pey, fee_rate)
+        check = check_qrs(session, order_id, pey)
         order = lock_order(session, order_id)
         if order.status != OrderStatus.PENDING_PAYMENT:
             raise HTTPException(409, "La orden ya fue pagada")
+        # La consulta soltó los bloqueos: la cuenta pudo cambiar.
+        account = current_account()
         latest = current_qr(session, order.id)
         if latest.codi_qr_id != expired_id:
+            if latest.payout_account != account:
+                raise HTTPException(409, "La cuenta del técnico cambió: intenta de nuevo")
             return respond(latest)
         if check.error:
             raise HTTPException(502, str(check.error))
@@ -373,10 +421,12 @@ def request_payment(
             raise HTTPException(409, "Hay un pago recibido que no cierra la orden: revisar")
         if check.in_process:
             raise HTTPException(409, "Hay un pago en proceso: intenta en unos minutos")
-    elif order.status != OrderStatus.IN_PROGRESS:
-        raise HTTPException(409, "La orden no está lista para cobrar")
 
-    amount = settings.pey_test_amount or session.get(Quote, order.accepted_quote_id).amount
+    demo = is_demo_account(account)
+    if demo:
+        amount = DEMO_AMOUNT
+    else:
+        amount = settings.pey_test_amount or session.get(Quote, order.accepted_quote_id).amount
     # Se toma antes de llamar a Pey para no mostrar un QR que Pey ya venció.
     requested_at = datetime.now(timezone.utc)
     try:
@@ -385,6 +435,8 @@ def request_payment(
             concept=build_concept(order.num_ref, order.title),
             num_ref=pey_num_ref(order.id),
             metadata={"orderId": str(order.id)},
+            # La cuenta simulada no existe en Pey: el centavo llega a la de la API key.
+            bank_account_id=None if demo or account == OWN_ACCOUNT else account,
         )
     except PeyError as error:
         # Sin commit: la orden conserva su estado y su QR.
@@ -395,6 +447,7 @@ def request_payment(
         codi_qr_id=created["id"],
         qr_string=created["qr_string"],
         amount=amount,
+        payout_account=account,
         expires_at=requested_at + timedelta(seconds=QR_EXPIRATION_SECONDS),
     )
     session.add(qr)

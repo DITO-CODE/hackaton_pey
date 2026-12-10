@@ -14,10 +14,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.db import get_engine, init_schema
 from app.models import OrderStatus, Quote, QuoteStatus, Review, ServiceOrder, Technician
-from app.money import CENT, split_amount
+from app.money import CENT
 
 # Distingue los perfiles ficticios y evita cargarlos dos veces.
 MARK = "Perfil de demostración."
@@ -124,7 +123,7 @@ def _price(rng: random.Random, reference: int) -> Decimal:
     return Decimal(round(reference * rng.uniform(0.85, 1.25) / 10) * 10).quantize(CENT)
 
 
-def seed(session: Session, fee_rate: Decimal, now: datetime | None = None) -> int:
+def seed(session: Session, now: datetime | None = None) -> int:
     """Agrega los datos de ejemplo. Devuelve las órdenes creadas (0 si ya estaban)."""
     # Evita que dos arranques simultáneos carguen los datos dos veces.
     session.execute(text("SELECT pg_advisory_xact_lock(7203001)"))
@@ -205,7 +204,7 @@ def seed(session: Session, fee_rate: Decimal, now: datetime | None = None) -> in
             continue
 
         order.gross_amount = accepted.amount
-        order.platform_fee, order.technician_payout = split_amount(accepted.amount, fee_rate)
+        order.platform_fee, order.technician_payout = Decimal("0.00"), accepted.amount
         technician_id = accepted.technician_id
         paid_jobs[technician_id] = paid_jobs.get(technician_id, 0) + 1
         if status == OrderStatus.PAID_DELIVERED:
@@ -240,7 +239,7 @@ def main():
         return
     init_schema(get_engine())
     with Session(get_engine()) as session:
-        created = seed(session, get_settings().platform_fee_rate)
+        created = seed(session)
     if created:
         total = sum(len(names) for names in TECHNICIANS.values())
         print(f"Cargados {total} técnicos y {created} trabajos de ejemplo.")

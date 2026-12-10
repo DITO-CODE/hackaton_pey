@@ -10,14 +10,12 @@ class Settings:
     pey_api_key: str = ""
     pey_webhook_secret: str = ""
     pey_test_amount: Decimal | None = None
-    platform_fee_rate: Decimal = Decimal("0.10")
+    # Protege la vinculación de cuentas de cobro.
+    admin_key: str = ""
+    # Permite registrar cuentas simuladas para que los jueces recorran el flujo.
+    demo_payouts: bool = False
 
     def __post_init__(self):
-        if not 0 <= self.platform_fee_rate <= 1:
-            raise ValueError("PLATFORM_FEE_RATE debe estar entre 0 y 1")
-        # El navegador redondea la tasa a 4 decimales; con más, mostraría otra comisión.
-        if self.platform_fee_rate != self.platform_fee_rate.quantize(Decimal("0.0001")):
-            raise ValueError("PLATFORM_FEE_RATE admite máximo 4 decimales")
         amount = self.pey_test_amount
         # Pey interpreta 0 como "el pagador elige el monto".
         if amount is not None and (amount <= 0 or amount != amount.quantize(Decimal("0.01"))):
@@ -41,5 +39,6 @@ def get_settings() -> Settings:
         pey_test_amount=Decimal(test_amount) if test_amount else None,
         database_url=normalize_database_url(env("DATABASE_URL") or Settings.database_url),
         pey_webhook_secret=env("PEY_WEBHOOK_SECRET", ""),
-        platform_fee_rate=Decimal(env("PLATFORM_FEE_RATE") or "0.10"),
+        admin_key=env("ADMIN_KEY", "").strip(),
+        demo_payouts=env("DEMO_PAYOUTS", "").strip().lower() == "true",
     )

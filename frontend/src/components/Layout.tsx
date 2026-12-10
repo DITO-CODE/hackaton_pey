@@ -54,6 +54,7 @@ function Guarantees() {
   const items = [
     'Cotizar y comparar es gratis',
     'Se paga solo al entregar, con CoDi',
+    'El pago llega directo al técnico',
     'Solo los trabajos pagados se califican',
   ]
   return (

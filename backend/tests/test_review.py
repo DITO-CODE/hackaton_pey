@@ -1,9 +1,12 @@
 import pytest
 
+from app.models import Technician
+
 
 @pytest.fixture
-def technician(client):
-    client.post("/api/technicians", json={"name": "Juan", "specialty": "Plomería"})
+def technician(client, db):
+    db.add(Technician(name="Juan", specialty="Plomería", payout_account="OWN"))
+    db.commit()
 
 
 def paid_order(client, send, number):

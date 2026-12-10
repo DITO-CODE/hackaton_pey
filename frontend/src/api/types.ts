@@ -21,6 +21,9 @@ export interface Technician {
   specialty: string
   average_rating: string
   completed_jobs_count: number
+  can_receive_payments: boolean
+  /** Cuenta simulada del modo demostración. */
+  payout_demo: boolean
 }
 
 export interface Review {
@@ -66,9 +69,9 @@ export interface QuoteDetail extends Quote {
 
 export interface Breakdown {
   total: string
-  platform_fee: string
-  technician_payout: string
   confirmed: boolean
+  direct: boolean
+  demo: boolean
 }
 
 export interface Qr {
@@ -82,7 +85,6 @@ export interface Qr {
 
 export interface OrderDetail extends OrderSummary {
   accepted_quote_id: number | null
-  platform_fee_rate: string
   quotes: QuoteDetail[]
   breakdown: Breakdown | null
   qr: Qr | null

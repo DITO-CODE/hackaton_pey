@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { OrderDetail } from '../api/types'
 import { useApi } from '../api/useApi'
-import { FeeSummary } from '../components/FeeSummary'
 import { money, timeAgo } from '../components/format'
 import { PaymentPanel } from '../components/PaymentPanel'
 import { QuoteComparator } from '../components/QuoteComparator'
@@ -25,12 +24,13 @@ function usePaidCelebration(order: OrderDetail, participant: boolean) {
     const before = previous.current
     previous.current = order.status
     if (before !== 'PENDING_PAYMENT' || order.status !== 'PAID_DELIVERED' || !participant) return
+    const demo = order.breakdown?.demo
     celebrate({
       key: `paid-${order.id}`,
       kind: 'paid',
-      title: '¡Pago confirmado!',
-      amount: order.breakdown?.total,
-      subtitle: order.num_ref,
+      title: demo ? '¡Pago de prueba confirmado!' : '¡Pago confirmado!',
+      amount: demo ? '0.01' : order.breakdown?.total,
+      subtitle: demo ? `Modo demostración: llegó a la cuenta del equipo Chambitas · ${order.num_ref}` : order.num_ref,
     })
   }, [order, participant])
 }
@@ -50,23 +50,14 @@ function Body({ order, reload }: { order: OrderDetail; reload: () => void }) {
     if (open && !mine) {
       return (
         // La key evita que el borrador de un técnico pase a otro.
-        <QuoteForm
-          key={identity.id}
-          orderId={order.id}
-          technicianId={identity.id}
-          feeRate={order.platform_fee_rate}
-          onSent={reload}
-        />
+        <QuoteForm key={identity.id} orderId={order.id} technicianId={identity.id} onSent={reload} />
       )
     }
     if (open && mine) {
       return (
-        <div className="card space-y-3">
-          <p>
-            Ya cotizaste <b>{money(mine.amount)}</b>. Esperando la decisión del cliente.
-          </p>
-          <FeeSummary amount={mine.amount} rate={order.platform_fee_rate} />
-        </div>
+        <p className="card">
+          Ya cotizaste <b>{money(mine.amount)}</b>. Esperando la decisión del cliente.
+        </p>
       )
     }
     if (!mine) {
@@ -75,7 +66,15 @@ function Body({ order, reload }: { order: OrderDetail; reload: () => void }) {
     if (accepted?.technician_id !== identity.id) {
       return <p className="card text-slate-500">El cliente eligió otra cotización.</p>
     }
-    return <PaymentPanel order={order} role="technician" technicianName={identity.name} reload={reload} />
+    return (
+      <PaymentPanel
+        order={order}
+        role="technician"
+        technicianName={identity.name}
+        canReceive={mine.technician.can_receive_payments}
+        reload={reload}
+      />
+    )
   }
 
   if (open && order.quotes.length === 0) {
@@ -83,7 +82,15 @@ function Body({ order, reload }: { order: OrderDetail; reload: () => void }) {
   }
   return (
     <>
-      {accepted && <PaymentPanel order={order} role="owner" technicianName={accepted.technician.name} reload={reload} />}
+      {accepted && (
+        <PaymentPanel
+          order={order}
+          role="owner"
+          technicianName={accepted.technician.name}
+          canReceive={accepted.technician.can_receive_payments}
+          reload={reload}
+        />
+      )}
       <QuoteComparator order={order} canAccept={order.status === 'QUOTES_RECEIVED'} onAccepted={reload} />
     </>
   )

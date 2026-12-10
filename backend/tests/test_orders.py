@@ -97,9 +97,9 @@ def test_detail_of_pending_payment_estimates_breakdown(client, pending_order):
 
     assert body["breakdown"] == {
         "total": "650.00",
-        "platform_fee": "65.00",
-        "technician_payout": "585.00",
         "confirmed": False,
+        "direct": True,
+        "demo": False,
     }
     assert body["qr"]["codi_qr_id"] == "QR-1"
 
@@ -179,10 +179,3 @@ def test_init_schema_adds_missing_column(engine, db):
 
     columns = [column["name"] for column in inspect(engine).get_columns("service_orders")]
     assert "category" in columns
-
-
-@pytest.mark.parametrize("settings_overrides", [{"platform_fee_rate": Decimal("0.15")}])
-def test_detail_reports_the_configured_fee_rate(client):
-    client.post("/api/orders", json=ORDER)
-
-    assert client.get("/api/orders/1").json()["platform_fee_rate"] == "0.15"

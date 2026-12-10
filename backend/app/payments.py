@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal
 
 from sqlalchemy import select, update
@@ -13,14 +14,15 @@ from app.models import (
     ServiceOrder,
     Technician,
 )
-from app.money import split_amount
+
+logger = logging.getLogger("uvicorn.error")
 
 DUPLICATE = "DUPLICATE"
 QR_PAYMENT = "codi.qr.payment_received"
 
 
 def apply_consulted_payments(
-    session: Session, paid: list[tuple[str, Decimal]], codi_qr_id: str, fee_rate: Decimal
+    session: Session, paid: list[tuple[str, Decimal]], codi_qr_id: str
 ) -> None:
     """Registra pagos obtenidos al consultar Pey, con la misma lógica del webhook."""
     for transaction_id, amount in paid:
@@ -32,7 +34,6 @@ def apply_consulted_payments(
             codi_qr_id=codi_qr_id,
             num_ref=None,
             raw_payload={"source": "consulta", "id": transaction_id, "amount": str(amount)},
-            fee_rate=fee_rate,
         )
 
 
@@ -45,7 +46,6 @@ def apply_payment(
     codi_qr_id: str | None,
     num_ref: str | None,
     raw_payload: dict,
-    fee_rate: Decimal,
 ) -> str:
     """Única lógica que cierra una orden. Todo ocurre en una transacción."""
     # Registrar primero: una entrega simultánea del mismo evento espera aquí.
@@ -67,7 +67,7 @@ def apply_payment(
         session.rollback()
         return DUPLICATE
 
-    outcome = _close_order(session, codi_qr_id, amount, fee_rate)
+    outcome = _close_order(session, codi_qr_id, amount)
     session.execute(
         update(PaymentEvent).where(PaymentEvent.id == event_id).values(outcome=outcome)
     )
@@ -75,9 +75,7 @@ def apply_payment(
     return outcome
 
 
-def _close_order(
-    session: Session, codi_qr_id: str | None, amount: Decimal, fee_rate: Decimal
-) -> PaymentOutcome:
+def _close_order(session: Session, codi_qr_id: str | None, amount: Decimal) -> PaymentOutcome:
     if not codi_qr_id:
         return PaymentOutcome.UNMATCHED
     qr = session.scalar(select(CodiQr).where(CodiQr.codi_qr_id == codi_qr_id))
@@ -91,9 +89,15 @@ def _close_order(
         return PaymentOutcome.AMOUNT_MISMATCH
 
     quote = session.get(Quote, order.accepted_quote_id)
-    # La comisión se calcula sobre la cotización, aunque en modo prueba se cobre menos.
+    technician = session.get(Technician, quote.technician_id)
+    if qr.payout_account is None or qr.payout_account != technician.payout_account:
+        # El dinero fue a una cuenta que ya no es la del técnico: revisar a mano.
+        logger.error("Pago en un QR de otra cuenta: orden %s, QR %s", order.id, codi_qr_id)
+        return PaymentOutcome.WRONG_ACCOUNT
+    # Se registra la cotización, aunque en modo prueba se cobre menos. Sin comisión:
+    # el dinero llega directo a la cuenta del técnico.
     order.gross_amount = quote.amount
-    order.platform_fee, order.technician_payout = split_amount(quote.amount, fee_rate)
+    order.platform_fee, order.technician_payout = Decimal("0.00"), quote.amount
     order.status = OrderStatus.PAID_DELIVERED
     session.execute(
         update(Technician)

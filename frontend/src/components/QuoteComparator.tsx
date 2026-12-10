@@ -6,7 +6,7 @@ import { celebrate } from '../effects/celebrate'
 import { play } from '../effects/sounds'
 import { money } from './format'
 import { Icon } from './icons'
-import { Avatar, ErrorNote, Reputation, Stars } from './ui'
+import { Avatar, ErrorNote, PayableBadge, Reputation, Stars } from './ui'
 
 function Badge({ children }: { children: string }) {
   return <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 ring-inset">{children}</span>
@@ -64,6 +64,7 @@ export function QuoteComparator({ order, canAccept, onAccepted }: { order: Order
                 {compare && Number(quote.amount) === cheapest && <Badge>Mejor precio</Badge>}
                 {compare && bestRating > 0 && Number(quote.technician.average_rating) === bestRating && <Badge>Mejor calificado</Badge>}
                 {quote.status === 'ACCEPTED' && <Badge>Aceptada</Badge>}
+                {quote.technician.can_receive_payments && <PayableBadge demo={quote.technician.payout_demo} />}
               </p>
             </div>
             <div className="text-right">

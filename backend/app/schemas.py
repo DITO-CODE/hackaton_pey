@@ -3,7 +3,14 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 # Las llaves son INTEGER: un valor mayor provocaría un error 500 en PostgreSQL.
 DbId = Annotated[int, Field(ge=1, le=2_147_483_647)]
@@ -47,6 +54,8 @@ class TechnicianOut(OrmModel):
     bio: str | None
     average_rating: Decimal
     completed_jobs_count: int
+    can_receive_payments: bool
+    payout_demo: bool
     created_at: datetime
 
 
@@ -56,6 +65,8 @@ class TechnicianListItem(OrmModel):
     specialty: str
     average_rating: Decimal
     completed_jobs_count: int
+    can_receive_payments: bool
+    payout_demo: bool
 
 
 class ReviewOut(OrmModel):
@@ -113,10 +124,12 @@ class QuoteDetail(QuoteOut):
 
 
 class Breakdown(BaseModel):
+    # Sin comisión: el total completo llega al técnico.
     total: Decimal
-    platform_fee: Decimal
-    technician_payout: Decimal
     confirmed: bool
+    direct: bool = True
+    # Cobro de prueba: un centavo que no llega al técnico.
+    demo: bool = False
 
 
 class QrOut(OrmModel):
@@ -135,11 +148,22 @@ class QrOut(OrmModel):
 
 class OrderDetail(OrderOut):
     accepted_quote_id: int | None
-    # Para mostrar al técnico la comisión antes de cotizar.
-    platform_fee_rate: Decimal
     quotes: list[QuoteDetail]
     breakdown: Breakdown | None
     qr: QrOut | None
+
+
+class PayoutAccountLink(BaseModel):
+    """Exactamente una de las dos opciones."""
+
+    own_account: bool = False
+    bank_account_id: str | None = Field(None, pattern=r"^[A-Za-z0-9]{10,40}$")
+
+    @model_validator(mode="after")
+    def one_option(self):
+        if self.own_account == bool(self.bank_account_id):
+            raise ValueError("Indica own_account o bank_account_id")
+        return self
 
 
 class QuoteCreate(BaseModel):

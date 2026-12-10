@@ -33,7 +33,11 @@ function Pane({ title, identity }: { title: string; identity: Identity | null })
 }
 
 export function Demo() {
-  const technicians = useApi(() => api.listTechnicians({ page_size: 1 }), 'demo')
+  const technicians = useApi(async () => {
+    // Primero uno con cuenta, para que la demo pueda llegar hasta el pago.
+    const payable = await api.listTechnicians({ page_size: 1, can_receive_payments: 'true' })
+    return payable.items.length ? payable : api.listTechnicians({ page_size: 1 })
+  }, 'demo')
 
   if (!technicians.data) {
     return technicians.error ? <ErrorNote message={technicians.error} /> : <Loading />

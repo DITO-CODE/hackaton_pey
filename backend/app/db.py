@@ -22,11 +22,29 @@ def init_schema(engine) -> None:
         connection.execute(
             text("ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS category VARCHAR(60)")
         )
+        for table in ("technicians", "codi_qrs"):
+            connection.execute(
+                text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS payout_account VARCHAR(40)")
+            )
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_technicians_payout_account "
+                "ON technicians (payout_account) WHERE payout_account IS NOT NULL"
+            )
+        )
         connection.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_service_orders_category "
                 "ON service_orders (category)"
             )
+        )
+
+
+def unlink_demo_accounts(engine) -> None:
+    """Con el modo demostración apagado no quedan cuentas simuladas ni sus QR a la vista."""
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE technicians SET payout_account = NULL WHERE payout_account LIKE 'DEMO:%'")
         )
 
 

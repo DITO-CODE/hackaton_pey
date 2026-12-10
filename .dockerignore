@@ -1,0 +1,9 @@
+# Nunca copiar secretos ni dependencias locales a la imagen.
+**/.env
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+.git
+.harness

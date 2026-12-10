@@ -6,11 +6,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,14 +40,36 @@ class PaymentOutcome(StrEnum):
     SURPLUS = "SURPLUS"
     AMOUNT_MISMATCH = "AMOUNT_MISMATCH"
     UNMATCHED = "UNMATCHED"
+    WRONG_ACCOUNT = "WRONG_ACCOUNT"
 
 
 def created_at_column():
     return mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# El pago va a la cuenta de la API key: solo para quien es dueño de esa cuenta.
+OWN_ACCOUNT = "OWN"
+# Cuenta simulada ("DEMO:<id técnico>"). El ":" no existe en los ids de Pey.
+DEMO_PREFIX = "DEMO:"
+# Todo cobro a una cuenta simulada es de un centavo: no es dinero de nadie más.
+DEMO_AMOUNT = Decimal("0.01")
+
+
+def is_demo_account(account: str | None) -> bool:
+    return account is not None and account.startswith(DEMO_PREFIX)
+
+
 class Technician(Base):
     __tablename__ = "technicians"
+    # Una cuenta es de un solo técnico: compartirla sería cobrar por otro.
+    __table_args__ = (
+        Index(
+            "uq_technicians_payout_account",
+            "payout_account",
+            unique=True,
+            postgresql_where=text("payout_account IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -53,7 +77,17 @@ class Technician(Base):
     bio: Mapped[str | None] = mapped_column(Text)
     average_rating: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=Decimal("0.00"))
     completed_jobs_count: Mapped[int] = mapped_column(default=0)
+    # Dónde se deposita: id de cuenta en Pey, OWN_ACCOUNT o nada. Nunca una CLABE.
+    payout_account: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created_at_column()
+
+    @property
+    def can_receive_payments(self) -> bool:
+        return self.payout_account is not None
+
+    @property
+    def payout_demo(self) -> bool:
+        return is_demo_account(self.payout_account)
 
 
 class ServiceOrder(Base):
@@ -103,6 +137,8 @@ class CodiQr(Base):
     codi_qr_id: Mapped[str] = mapped_column(String(64), unique=True)
     qr_string: Mapped[str] = mapped_column(Text)
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # A qué cuenta deposita este QR: si ya no es la del técnico, no se muestra.
+    payout_account: Mapped[str | None] = mapped_column(String(40))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
 

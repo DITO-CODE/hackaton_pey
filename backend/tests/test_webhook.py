@@ -21,8 +21,9 @@ def test_payment_closes_order(db, send, pending_order):
     order, technician = reload(db, pending_order)
     assert order.status == OrderStatus.PAID_DELIVERED
     assert order.gross_amount == Decimal("650.00")
-    assert order.platform_fee == Decimal("65.00")
-    assert order.technician_payout == Decimal("585.00")
+    # Sin comisión: todo es del técnico.
+    assert order.platform_fee == Decimal("0.00")
+    assert order.technician_payout == Decimal("650.00")
     assert technician.completed_jobs_count == 1
 
 
@@ -88,7 +89,6 @@ def test_simultaneous_payments_count_once(engine, db, pending_order):
                     codi_qr_id="QR-1",
                     num_ref="1",
                     raw_payload={},
-                    fee_rate=Decimal("0.10"),
                 )
             )
 

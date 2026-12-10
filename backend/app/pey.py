@@ -55,22 +55,34 @@ class PeyClient:
             raise PeyError(f"Pey respondió {status} {kind or ''}".strip(), status, kind)
         return data
 
-    def create_qr(self, *, amount: Decimal, concept: str, num_ref: str, metadata: dict) -> dict:
-        data = self._request(
-            "POST",
-            "/codi/qr",
-            json={
-                # float solo para serializar; los cálculos usan Decimal.
-                "amount": float(amount),
-                "concept": concept,
-                "numRef": num_ref,
-                "expiration": QR_EXPIRATION_SECONDS,
-                "metadata": metadata,
-            },
-        )
+    def create_qr(
+        self,
+        *,
+        amount: Decimal,
+        concept: str,
+        num_ref: str,
+        metadata: dict,
+        bank_account_id: str | None = None,
+    ) -> dict:
+        body = {
+            # float solo para serializar; los cálculos usan Decimal.
+            "amount": float(amount),
+            "concept": concept,
+            "numRef": num_ref,
+            "expiration": QR_EXPIRATION_SECONDS,
+            "metadata": metadata,
+        }
+        # Sin bankAccountId el dinero llega a la cuenta de la API key.
+        if bank_account_id:
+            body["bankAccountId"] = bank_account_id
+        data = self._request("POST", "/codi/qr", json=body)
         if not data.get("id") or not data.get("qrString"):
             raise PeyError("Pey no devolvió el QR")
         return {"id": data["id"], "qr_string": data["qrString"]}
+
+    def get_bank_account_status(self, bank_account_id: str) -> str | None:
+        data = self._request("GET", f"/bank-account/{quote(bank_account_id, safe='')}")
+        return data.get("codiStatus")
 
     def get_qr_transactions(self, codi_qr_id: str) -> tuple[list[tuple[str, Decimal]], bool]:
         """Devuelve (pagos PAID, si hay alguno PENDING). PENDING no es dinero recibido."""

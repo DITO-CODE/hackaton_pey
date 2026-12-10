@@ -2,11 +2,14 @@
 
 import pytest
 
+from app.models import Technician
+
 
 @pytest.fixture
-def two_quotes(client):
+def two_quotes(client, db):
     for name in ("Juan", "María", "Luis"):
-        client.post("/api/technicians", json={"name": name, "specialty": "Plomería"})
+        db.add(Technician(name=name, specialty="Plomería", payout_account=f"CUENTA{name}"))
+    db.commit()
     client.post("/api/orders", json={"client_name": "Ana", "title": "Fuga", "description": "x"})
     client.post("/api/orders/1/quotes", json={"technician_id": 1, "amount": "611.00"})
     client.post("/api/orders/1/quotes", json={"technician_id": 2, "amount": "722.00"})

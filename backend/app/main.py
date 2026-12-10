@@ -1,20 +1,22 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app import models  # noqa: F401  (registra las tablas)
-from app.config import get_settings
-from app.db import get_engine, init_schema
+from app.config import Settings, get_settings
+from app.db import get_engine, init_schema, unlink_demo_accounts
 from app.frontend import mount_frontend, static_dir
 from app.routers import orders, technicians, webhooks
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    get_settings()  # una variable inválida debe impedir el arranque
+    settings = get_settings()  # una variable inválida debe impedir el arranque
     init_schema(get_engine())
+    if not settings.demo_payouts:
+        unlink_demo_accounts(get_engine())
     yield
 
 
@@ -34,6 +36,11 @@ def validation_error(_: Request, error: RequestValidationError):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/config")
+def public_config(settings: Settings = Depends(get_settings)):
+    return {"demo_payouts": settings.demo_payouts}
 
 
 # Al final: captura todo lo que no sea API, /health o /docs.

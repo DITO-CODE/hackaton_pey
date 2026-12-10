@@ -6,26 +6,29 @@ import { playOnce } from '../effects/celebrate'
 import { play } from '../effects/sounds'
 import { money } from './format'
 import { Icon } from './icons'
+import { DemoNote, PayoutSetup } from './PayoutWizard'
 import { ReviewModal } from './ReviewModal'
 import { ErrorNote } from './ui'
 
-function BreakdownTable({ breakdown }: { breakdown: Breakdown }) {
+function Total({ breakdown, receiver }: { breakdown: Breakdown; receiver: string | null }) {
   return (
-    <dl className="w-full space-y-1.5 rounded-lg bg-slate-50 p-4 text-left text-sm tabular-nums">
-      <div className="flex justify-between text-base font-bold">
-        <dt>Total</dt>
-        <dd>{money(breakdown.total)}</dd>
-      </div>
-      <div className="flex justify-between text-slate-500">
-        <dt>Comisión de la plataforma</dt>
-        <dd>{money(breakdown.platform_fee)}</dd>
-      </div>
-      <div className="flex justify-between text-emerald-700">
-        <dt>Neto para el técnico</dt>
-        <dd>{money(breakdown.technician_payout)}</dd>
-      </div>
-      {!breakdown.confirmed && <p className="text-xs text-slate-400">Estimado: se confirma al recibir el pago.</p>}
-    </dl>
+    <div className="w-full rounded-lg bg-slate-50 p-4 text-sm">
+      <p className="flex justify-between text-base font-bold tabular-nums">
+        <span>Total</span>
+        <span>{money(breakdown.total)}</span>
+      </p>
+      {breakdown.demo && (
+        <DemoNote>
+          {breakdown.confirmed ? 'se pagó solo $0.01 real, que llegó' : 'el QR es real y cobra solo $0.01, que llega'} a la cuenta
+          del equipo Chambitas. En producción el total llega directo a la cuenta del técnico.
+        </DemoNote>
+      )}
+      {receiver && breakdown.direct && (
+        <p className="mt-1 text-left text-slate-500">
+          {breakdown.confirmed ? 'Depositado' : 'Se deposita'} directo a la cuenta de {receiver}. Sin comisión.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -41,7 +44,7 @@ function useSecondsLeft(qr: Qr | null): number {
   return Math.max(0, Math.ceil((deadline - performance.now()) / 1000))
 }
 
-function QrCode({ qr, total }: { qr: Qr; total: string }) {
+function QrCode({ qr, total, demo }: { qr: Qr; total: string; demo: boolean }) {
   const seconds = useSecondsLeft(qr)
   const expired = seconds === 0
   useEffect(() => playOnce(`qr-${qr.codi_qr_id}`, 'qr'), [qr.codi_qr_id])
@@ -61,7 +64,7 @@ function QrCode({ qr, total }: { qr: Qr; total: string }) {
           <p className="animate-pulse text-sm font-semibold text-brand-700">Esperando el pago…</p>
         </>
       )}
-      {Number(qr.amount) !== Number(total) && (
+      {!demo && Number(qr.amount) !== Number(total) && (
         <p className="rounded-lg bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">
           Modo prueba: este QR cobra {money(qr.amount)}, no el total
         </p>
@@ -74,11 +77,13 @@ export function PaymentPanel({
   order,
   role,
   technicianName,
+  canReceive,
   reload,
 }: {
   order: OrderDetail
-  role: 'owner' | 'technician' | 'viewer'
+  role: 'owner' | 'technician'
   technicianName: string
+  canReceive: boolean
   reload: () => void
 }) {
   const [sending, setSending] = useState(false)
@@ -104,19 +109,33 @@ export function PaymentPanel({
   }
 
   const paid = order.status === 'PAID_DELIVERED' || order.status === 'COMPLETED_RATED'
+  const awaiting = order.status === 'IN_PROGRESS' || order.status === 'PENDING_PAYMENT'
 
   return (
     <section className="card flex flex-col items-center gap-3 text-center">
+      {awaiting && !canReceive && (
+        <div className="w-full space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {role === 'technician' ? (
+            <>
+              <p>Aún no tienes cuenta para recibir pagos. Regístrala para cobrar este trabajo.</p>
+              <PayoutSetup onDone={reload} />
+            </>
+          ) : (
+            <p>{technicianName} aún no tiene cuenta para recibir pagos con CoDi.</p>
+          )}
+        </div>
+      )}
+
       {order.status === 'IN_PROGRESS' &&
         (role === 'technician' ? (
-          <>
-            <p>
-              Te eligieron para este trabajo. Cuando termines, genera el cobro.
-            </p>
-            <button type="button" className="btn w-full" disabled={sending} onClick={charge}>
-              {sending ? 'Generando QR…' : 'Entregar y cobrar'}
-            </button>
-          </>
+          canReceive && (
+            <>
+              <p>Te eligieron para este trabajo. Cuando termines, genera el cobro.</p>
+              <button type="button" className="btn w-full" disabled={sending} onClick={charge}>
+                {sending ? 'Generando QR…' : 'Entregar y cobrar'}
+              </button>
+            </>
+          )
         ) : (
           <p className="inline-flex items-center gap-2 text-sm text-slate-600">
             <Icon name="wrench" className="h-5 w-5 text-brand-600" />
@@ -124,15 +143,17 @@ export function PaymentPanel({
           </p>
         ))}
 
-      {order.status === 'PENDING_PAYMENT' && order.qr && order.breakdown && (
+      {order.status === 'PENDING_PAYMENT' && canReceive && (
         <>
           <h2 className="font-semibold">Pago con CoDi</h2>
-          {role === 'viewer' ? (
-            <p className="text-slate-500">Esperando el pago del cliente.</p>
+          {order.qr && order.breakdown ? (
+            <QrCode key={order.qr.codi_qr_id} qr={order.qr} total={order.breakdown.total} demo={order.breakdown.demo} />
           ) : (
-            <QrCode key={order.qr.codi_qr_id} qr={order.qr} total={order.breakdown.total} />
+            <p className="text-sm text-slate-500">
+              {role === 'technician' ? 'Genera un QR nuevo para cobrar.' : 'Esperando un nuevo QR del técnico.'}
+            </p>
           )}
-          {role === 'technician' && expired && (
+          {role === 'technician' && (!order.qr || expired) && (
             <button type="button" className="btn" disabled={sending} onClick={charge}>
               {sending ? 'Generando…' : 'Nuevo QR'}
             </button>
@@ -148,7 +169,10 @@ export function PaymentPanel({
           Pago confirmado
         </p>
       )}
-      {role !== 'viewer' && order.breakdown && <BreakdownTable breakdown={order.breakdown} />}
+      {order.breakdown && (
+        // Sin cuenta todavía no se puede afirmar a dónde irá el dinero.
+        <Total breakdown={order.breakdown} receiver={paid || canReceive ? technicianName : null} />
+      )}
       <ErrorNote message={error} />
 
       {role === 'owner' && order.status === 'PAID_DELIVERED' && (

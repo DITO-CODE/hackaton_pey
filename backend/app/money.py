@@ -1,12 +1,6 @@
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 CENT = Decimal("0.01")
-
-
-def split_amount(gross: Decimal, fee_rate: Decimal) -> tuple[Decimal, Decimal]:
-    """Devuelve (comisión de la plataforma, neto del técnico)."""
-    fee = (gross * fee_rate).quantize(CENT, rounding=ROUND_HALF_UP)
-    return fee, gross - fee
 
 
 def build_concept(num_ref: str, title: str) -> str:

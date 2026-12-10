@@ -96,6 +96,10 @@ export const api = {
   listTechnicians: (params: Params = {}) =>
     request<Page<Technician>>(`/technicians${queryString(params)}`),
   getTechnician: (id: number) => request<TechnicianProfile>(`/technicians/${id}`),
+  getConfig: () => request<{ demo_payouts: boolean }>('/config'),
+  // Alta simulada: no se envía ningún dato bancario.
+  linkDemoAccount: (id: number) =>
+    request<Technician>(`/technicians/${id}/payout-account/demo`, undefined, 'POST'),
   createTechnician: (body: { name: string; specialty: string; bio?: string }) =>
     request<Technician>('/technicians', body),
 }

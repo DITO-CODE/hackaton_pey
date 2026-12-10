@@ -20,3 +20,10 @@ def create_qr(payload: dict):
 def transactions(qr_id: str):
     # Los pagos se simulan con scripts/simulate_webhook.py.
     return {"items": [], "nextToken": None}
+
+
+@app.get("/bank-account/{account_id}")
+def bank_account(account_id: str):
+    # Un id que empiece por PENDING sirve para ensayar una cuenta sin activar.
+    status = "PENDING" if account_id.startswith("PENDING") else "ACTIVE"
+    return {"id": account_id, "codiStatus": status}

@@ -5,12 +5,13 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.models import CodiQr
+from app.models import CodiQr, Technician
 
 
 @pytest.fixture
-def in_progress(client):
-    client.post("/api/technicians", json={"name": "Juan", "specialty": "Plomería"})
+def in_progress(client, db):
+    db.add(Technician(name="Juan", specialty="Plomería", payout_account="OWN"))
+    db.commit()
     client.post(
         "/api/orders", json={"client_name": "Ana", "title": "Fuga", "description": "En tarja"}
     )
@@ -37,7 +38,7 @@ def test_creates_qr(client, pey, in_progress):
 
     assert body["status"] == "PENDING_PAYMENT"
     assert body["qr"]["qr_string"] == "qr-1"
-    assert body["breakdown"]["platform_fee"] == "65.00"
+    assert body["breakdown"] == {"total": "650.00", "confirmed": False, "direct": True, "demo": False}
     assert body["breakdown"]["confirmed"] is False
     assert pey.created[0]["amount"] == 650.0
     assert pey.created[0]["numRef"] == "1"

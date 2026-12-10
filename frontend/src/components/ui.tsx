@@ -72,6 +72,24 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
   )
 }
 
+/** El técnico tiene cuenta: el cliente puede pagarle directo, salvo que sea de prueba. */
+export function PayableBadge({ demo }: { demo: boolean }) {
+  if (demo) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 ring-1 ring-amber-600/20 ring-inset">
+        <Icon name="shield" className="h-3.5 w-3.5" />
+        CoDi de prueba ($0.01)
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-brand-600/20 ring-inset">
+      <Icon name="shield" className="h-3.5 w-3.5" />
+      Cobra con CoDi
+    </span>
+  )
+}
+
 export function CategoryTag({ category }: { category: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">

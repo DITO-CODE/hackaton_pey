@@ -92,7 +92,6 @@ def pey_webhook(
         codi_qr_id=_text(payload.get("codiQrId"), 64),
         num_ref=num_ref,
         raw_payload=_clean(payload),
-        fee_rate=settings.platform_fee_rate,
     )
     logger.info("Webhook Pey %s: %s", transaction_id, outcome)
     return {"outcome": outcome}

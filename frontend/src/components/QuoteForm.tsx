@@ -2,21 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import { celebrate } from '../effects/celebrate'
 import { play } from '../effects/sounds'
-import { FeeSummary } from './FeeSummary'
 import { money } from './format'
 import { ErrorNote } from './ui'
 
-export function QuoteForm({
-  orderId,
-  technicianId,
-  feeRate,
-  onSent,
-}: {
-  orderId: number
-  technicianId: number
-  feeRate: string
-  onSent: () => void
-}) {
+export function QuoteForm({ orderId, technicianId, onSent }: { orderId: number; technicianId: number; onSent: () => void }) {
   const [amount, setAmount] = useState('')
   const [time, setTime] = useState('')
   const [notes, setNotes] = useState('')
@@ -57,7 +46,9 @@ export function QuoteForm({
           <input className="field" placeholder="1 hora" maxLength={60} value={time} onChange={(e) => setTime(e.target.value)} />
         </label>
       </div>
-      <FeeSummary amount={amount} rate={feeRate} />
+      <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+        Sin comisión: el cliente te paga el total directo a tu cuenta, solo al entregar.
+      </p>
       <label className="block text-sm font-medium">
         Notas
         <textarea className="field" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />

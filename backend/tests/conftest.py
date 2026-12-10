@@ -95,7 +95,7 @@ def client(engine, db, pey, settings_overrides):
 @pytest.fixture
 def pending_order(db):
     """Orden de $650 esperando el pago del QR "QR-1"."""
-    technician = Technician(name="Juan", specialty="Plomería")
+    technician = Technician(name="Juan", specialty="Plomería", payout_account="OWN")
     order = ServiceOrder(
         num_ref="ORD-1",
         client_name="Ana",
@@ -120,6 +120,7 @@ def pending_order(db):
             codi_qr_id="QR-1",
             qr_string="fake",
             amount=Decimal("650.00"),
+            payout_account="OWN",
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
         )
     )

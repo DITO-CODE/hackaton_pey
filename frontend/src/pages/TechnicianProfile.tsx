@@ -2,16 +2,20 @@ import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { timeAgo } from '../components/format'
-import { Avatar, CategoryTag, ErrorNote, Loading, Reputation, Stars } from '../components/ui'
+import { PayoutSetup } from '../components/PayoutWizard'
+import { Avatar, CategoryTag, ErrorNote, Loading, PayableBadge, Reputation, Stars } from '../components/ui'
+import { useIdentity } from '../identity/IdentityContext'
 
 export function TechnicianProfile() {
   const id = Number(useParams().id)
+  const [identity] = useIdentity()
   const profile = useApi(
     () => (Number.isInteger(id) && id > 0 ? api.getTechnician(id) : Promise.reject(new Error('Técnico no encontrado'))),
     String(id),
   )
   if (!profile.data) return profile.error ? <ErrorNote message={profile.error} /> : <Loading />
   const technician = profile.data
+  const own = identity.role === 'technician' && identity.id === technician.id
 
   return (
     <>
@@ -23,9 +27,14 @@ export function TechnicianProfile() {
           </div>
           <h1 className="mt-2 text-2xl font-bold">{technician.name}</h1>
           <div className="mt-1 mb-2">
-            <CategoryTag category={technician.specialty} />
+            <CategoryTag category={technician.specialty} /> {technician.can_receive_payments && <PayableBadge demo={technician.payout_demo} />}
           </div>
           <Reputation technician={technician} />
+          {own && !technician.can_receive_payments && (
+            <div className="mt-3">
+              <PayoutSetup onDone={profile.reload} />
+            </div>
+          )}
           {technician.bio && <p className="mt-3 text-sm break-words whitespace-pre-line text-slate-600">{technician.bio}</p>}
         </div>
       </section>
